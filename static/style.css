@@ -183,6 +183,7 @@ table.results tfoot td { border-top: 2px solid var(--text); border-bottom: 0; fo
   vertical-align: middle;
 }
 
+.entry-heading { margin: 20px 0 4px; font-size: 1rem; }
 .meta { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
 .meta strong { color: var(--text); }
 

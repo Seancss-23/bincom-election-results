@@ -44,3 +44,79 @@ def fetch_one(sql, params=()):
     """Run a read-only query and return the first row (or None)."""
     rows = fetch_all(sql, params)
     return rows[0] if rows else None
+
+
+# Data notes that shape the queries below (details are in the README):
+# - polling_unit.uniqueid (int) matches announced_pu_results.polling_unit_uniqueid
+#   (varchar). The varchar is cast to a number so the comparison is numeric and
+#   there is no collation clash. polling_unit.polling_unit_id is a different
+#   number and is never used for joins.
+# - A ward belongs to an LGA through ward.lga_id = lga.lga_id, and a polling
+#   unit belongs to a ward through polling_unit.uniquewardid = ward.uniqueid.
+#   (polling_unit.ward_id is only a ward number inside its LGA.)
+# - Results store party_abbreviation as CHAR(4), so LABOUR is saved as LABO.
+#   The party table is matched on the first 4 characters of partyid.
+
+
+def list_lgas():
+    return fetch_all(
+        "SELECT lga_id AS id, lga_name AS label FROM lga WHERE state_id = %s ORDER BY lga_name",
+        (DELTA_STATE_ID,),
+    )
+
+
+def list_wards(lga_id):
+    return fetch_all(
+        "SELECT uniqueid AS id, ward_name AS label FROM ward WHERE lga_id = %s ORDER BY ward_name",
+        (lga_id,),
+    )
+
+
+def list_polling_units(ward_id):
+    """Polling units in a ward, with a flag for whether any result exists."""
+    return fetch_all(
+        """
+        SELECT p.uniqueid AS id,
+               COALESCE(CONCAT_WS(' - ', NULLIF(p.polling_unit_number, ''),
+                                         NULLIF(p.polling_unit_name, '')),
+                        CONCAT('Polling unit ', p.uniqueid)) AS label,
+               EXISTS (SELECT 1 FROM announced_pu_results r
+                       WHERE CAST(r.polling_unit_uniqueid AS UNSIGNED) = p.uniqueid) AS has_results
+        FROM polling_unit p
+        WHERE p.uniquewardid = %s
+        ORDER BY p.polling_unit_number, p.uniqueid
+        """,
+        (ward_id,),
+    )
+
+
+def get_polling_unit(unique_id):
+    """One polling unit with its ward and LGA names (None if it doesn't exist)."""
+    return fetch_one(
+        """
+        SELECT p.uniqueid AS id, p.polling_unit_number AS number, p.polling_unit_name AS name,
+               w.uniqueid AS ward_id, w.ward_name, l.lga_id, l.lga_name
+        FROM polling_unit p
+        LEFT JOIN ward w ON w.uniqueid = p.uniquewardid
+        LEFT JOIN lga l ON l.lga_id = w.lga_id
+        WHERE p.uniqueid = %s
+        """,
+        (unique_id,),
+    )
+
+
+def get_polling_unit_results(unique_id):
+    """Every stored result row for a polling unit, in party-table order."""
+    return fetch_all(
+        """
+        SELECT COALESCE(pa.partyname, r.party_abbreviation) AS party,
+               r.party_score AS score,
+               r.entered_by_user AS entered_by,
+               r.date_entered AS entered_at
+        FROM announced_pu_results r
+        LEFT JOIN party pa ON LEFT(pa.partyid, 4) = r.party_abbreviation
+        WHERE CAST(r.polling_unit_uniqueid AS UNSIGNED) = %s
+        ORDER BY r.date_entered, r.entered_by_user, pa.id, r.result_id
+        """,
+        (unique_id,),
+    )

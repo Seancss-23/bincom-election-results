@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Polling Unit Result{% endblock %}
+
+{% block content %}
+<h1>Polling unit result</h1>
+<p class="lead">Choose an LGA, then a ward, then a polling unit to see its announced result.</p>
+
+<form class="card" method="get" action="/polling-unit" data-disable-until-valid>
+  <div class="field">
+    <label for="lga">Local government area (LGA)</label>
+    <select id="lga" required data-next="ward" data-url="/api/wards" data-param="lga_id">
+      <option value="">Select an LGA</option>
+      {% for lga in lgas %}
+      <option value="{{ lga.id }}"{% if lga.id == selected_lga %} selected{% endif %}>{{ lga.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="ward">Ward</label>
+    <select id="ward" required{% if not wards %} disabled{% endif %}
+            data-next="pu" data-url="/api/polling-units" data-param="ward"
+            data-placeholder="Select a ward" data-waiting="Choose an LGA first"
+            data-empty="No wards found for this LGA">
+      {% if wards %}
+      <option value="">Select a ward</option>
+      {% for ward in wards %}
+      <option value="{{ ward.id }}"{% if ward.id == selected_ward %} selected{% endif %}>{{ ward.label }}</option>
+      {% endfor %}
+      {% else %}
+      <option value="">Choose an LGA first</option>
+      {% endif %}
+    </select>
+    <p class="select-status" id="ward-status" role="status" aria-live="polite"></p>
+  </div>
+
+  <div class="field">
+    <label for="pu">Polling unit</label>
+    <select id="pu" name="pu" required{% if not polling_units %} disabled{% endif %}
+            data-placeholder="Select a polling unit" data-waiting="Choose a ward first"
+            data-empty="No polling units found in this ward">
+      {% if polling_units %}
+      <option value="">Select a polling unit</option>
+      {% for unit in polling_units %}
+      <option value="{{ unit.id }}"{% if unit.id == selected_pu %} selected{% endif %}>{{ unit.label }}</option>
+      {% endfor %}
+      {% else %}
+      <option value="">Choose a ward first</option>
+      {% endif %}
+    </select>
+    <p class="select-status" id="pu-status" role="status" aria-live="polite"></p>
+  </div>
+
+  <button type="submit">Show result</button>
+  <noscript><p class="hint">Wards and polling units are loaded with JavaScript, so please turn it on to use this page.</p></noscript>
+</form>
+
+{% if error %}
+<div class="notice error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if pu %}
+<section aria-labelledby="result-heading">
+  <h2 id="result-heading">{{ pu.name or "Unnamed polling unit" }}</h2>
+  <p class="meta">
+    <strong>Number:</strong> {{ pu.number or "not recorded" }} &middot;
+    <strong>Ward:</strong> {{ pu.ward_name or "not recorded" }} &middot;
+    <strong>LGA:</strong> {{ pu.lga_name or "not recorded" }}
+  </p>
+
+  {% if not entries %}
+  <div class="notice warn">
+    No results have been recorded for this polling unit yet. Most polling units in the database have none;
+    in the list above they are tagged "no results yet".
+  </div>
+  {% else %}
+    {% if entries|length > 1 %}
+    <div class="notice warn">
+      This polling unit has {{ entries|length }} separate result entries in the database, entered at
+      different times with different scores. All of them are shown, so check which one is correct.
+    </div>
+    {% endif %}
+
+    {% for entry in entries %}
+    <h3 class="entry-heading">{% if entries|length > 1 %}Entry {{ loop.index }}: {% endif %}entered by {{ entry.entered_by }} on {{ entry.entered_at|pretty_date }}</h3>
+    <div class="table-wrap">
+      <table class="results">
+        <thead><tr><th scope="col">Party</th><th scope="col" class="num">Score</th></tr></thead>
+        <tbody>
+          {% for row in entry.rows %}
+          <tr{% if row.leading %} class="leading"{% endif %}>
+            <td>{{ row.party }}{% if row.leading %}<span class="badge">Leading</span>{% endif %}</td>
+            <td class="num">{{ "{:,}".format(row.score) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><td>Total</td><td class="num">{{ "{:,}".format(entry.total) }}</td></tr></tfoot>
+      </table>
+    </div>
+    {% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='chained-select.js') }}"></script>
+{% endblock %}
