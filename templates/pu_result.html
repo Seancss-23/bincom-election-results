@@ -83,7 +83,7 @@
     {% endif %}
 
     {% for entry in entries %}
-    <h3 class="entry-heading">{% if entries|length > 1 %}Entry {{ loop.index }}: {% endif %}entered by {{ entry.entered_by }} on {{ entry.entered_at|pretty_date }}</h3>
+    <h3 class="entry-heading">{% if entries|length > 1 %}Entry {{ loop.index }}: e{% else %}E{% endif %}ntered by {{ entry.entered_by }} on {{ entry.entered_at|pretty_date }}</h3>
     {{ results_table(entry) }}
     {% endfor %}
   {% endif %}
