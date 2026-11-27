@@ -105,6 +105,82 @@ def get_polling_unit(unique_id):
     )
 
 
+def get_lga(lga_id):
+    return fetch_one(
+        "SELECT lga_id AS id, lga_name AS label FROM lga WHERE lga_id = %s AND state_id = %s",
+        (lga_id, DELTA_STATE_ID),
+    )
+
+
+def get_lga_totals(lga_id):
+    """Q2: score per party, summed over every polling unit in the LGA.
+
+    Built only from announced_pu_results (never announced_lga_results).
+    """
+    return fetch_all(
+        """
+        SELECT COALESCE(pa.partyname, r.party_abbreviation) AS party,
+               SUM(r.party_score) AS total
+        FROM announced_pu_results r
+        JOIN polling_unit p ON p.uniqueid = CAST(r.polling_unit_uniqueid AS UNSIGNED)
+        LEFT JOIN party pa ON LEFT(pa.partyid, 4) = r.party_abbreviation
+        WHERE p.lga_id = %s
+        GROUP BY r.party_abbreviation, pa.id, pa.partyname
+        ORDER BY pa.id
+        """,
+        (lga_id,),
+    )
+
+
+def get_lga_coverage(lga_id):
+    """How many polling units the LGA has, and how many of them have results."""
+    return fetch_one(
+        """
+        SELECT COUNT(*) AS total_units,
+               COALESCE(SUM(EXISTS (SELECT 1 FROM announced_pu_results r
+                                    WHERE CAST(r.polling_unit_uniqueid AS UNSIGNED) = p.uniqueid)), 0)
+                   AS units_with_results
+        FROM polling_unit p
+        WHERE p.lga_id = %s
+        """,
+        (lga_id,),
+    )
+
+
+def get_multi_entry_units(lga_id):
+    """Polling units in the LGA that have more than one result entry."""
+    return fetch_all(
+        """
+        SELECT p.uniqueid AS id, COUNT(DISTINCT r.entered_by_user, r.date_entered) AS entries
+        FROM polling_unit p
+        JOIN announced_pu_results r ON CAST(r.polling_unit_uniqueid AS UNSIGNED) = p.uniqueid
+        WHERE p.lga_id = %s
+        GROUP BY p.uniqueid
+        HAVING entries > 1
+        ORDER BY p.uniqueid
+        """,
+        (lga_id,),
+    )
+
+
+def get_announced_lga_result(lga_id):
+    """Comparison only: the official LGA figures. Not used for the Q2 totals.
+
+    In announced_lga_results the column named lga_name actually holds the
+    lga_id (as text), so that is what we match on.
+    """
+    return fetch_all(
+        """
+        SELECT COALESCE(pa.partyname, a.party_abbreviation) AS party, a.party_score AS score
+        FROM announced_lga_results a
+        LEFT JOIN party pa ON LEFT(pa.partyid, 4) = a.party_abbreviation
+        WHERE a.lga_name = %s
+        ORDER BY pa.id
+        """,
+        (str(lga_id),),
+    )
+
+
 def get_polling_unit_results(unique_id):
     """Every stored result row for a polling unit, in party-table order."""
     return fetch_all(

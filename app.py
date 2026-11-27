@@ -42,6 +42,15 @@ def group_entries(result_rows):
     ]
 
 
+def compare_with_announced(totals, announced):
+    """Pair our polling-unit sums with the official LGA figures, party by party."""
+    sums = {row["party"]: row["total"] for row in totals}
+    return [
+        {"party": row["party"], "from_units": sums.get(row["party"], 0), "announced": row["score"]}
+        for row in announced
+    ]
+
+
 def pretty_date(value):
     return value.strftime("%d %b %Y, %H:%M") if value else "an unknown date"
 
@@ -153,6 +162,48 @@ def create_app():
                     page["polling_units"] = with_status(db.list_polling_units(pu["ward_id"]))
 
         return render_template("pu_result.html", **page), status
+
+    # Q2: summed totals for one LGA
+
+    @app.route("/lga-total")
+    def lga_total():
+        page = {
+            "lgas": db.list_lgas(),
+            "selected_lga": None,
+            "lga": None,
+            "rows": [],
+            "grand_total": 0,
+            "total_units": 0,
+            "units_with_results": 0,
+            "multi_entry_units": [],
+            "comparison": [],
+            "error": None,
+        }
+        status = 200
+        requested = request.args.get("lga", "").strip()
+
+        if requested:
+            lga_id = parse_id(requested)
+            lga = db.get_lga(lga_id) if lga_id is not None else None
+            if lga is None:
+                page["error"] = "We couldn't find that LGA. Please choose one from the list."
+                status = 404
+            else:
+                totals = [
+                    {"party": row["party"], "total": int(row["total"])}
+                    for row in db.get_lga_totals(lga["id"])
+                ]
+                coverage = db.get_lga_coverage(lga["id"])
+                page["lga"] = lga
+                page["selected_lga"] = lga["id"]
+                page["rows"] = mark_leaders(totals, "total") if totals else []
+                page["grand_total"] = sum(row["total"] for row in totals)
+                page["total_units"] = int(coverage["total_units"])
+                page["units_with_results"] = int(coverage["units_with_results"])
+                page["multi_entry_units"] = db.get_multi_entry_units(lga["id"])
+                page["comparison"] = compare_with_announced(totals, db.get_announced_lga_result(lga["id"]))
+
+        return render_template("lga_total.html", **page), status
 
     return app
 

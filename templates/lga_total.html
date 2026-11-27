@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}LGA Total{% endblock %}
+
+{% block content %}
+<h1>LGA total</h1>
+<p class="lead">Pick an LGA to see each party's score added up across all of its polling units.</p>
+
+<form class="card" method="get" action="/lga-total">
+  <div class="field">
+    <label for="lga">Local government area (LGA)</label>
+    <select id="lga" name="lga" required>
+      <option value="">Select an LGA</option>
+      {% for lga in lgas %}
+      <option value="{{ lga.id }}"{% if lga.id == selected_lga %} selected{% endif %}>{{ lga.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button type="submit">Show totals</button>
+</form>
+
+{% if error %}
+<div class="notice error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if lga %}
+<section aria-labelledby="result-heading">
+  <h2 id="result-heading">{{ lga.label }}</h2>
+
+  {% if units_with_results == 0 %}
+  <div class="notice warn">
+    None of the {{ total_units }} polling unit{{ "" if total_units == 1 else "s" }} in {{ lga.label }}
+    has results recorded yet, so there is nothing to add up.
+  </div>
+  {% else %}
+  <p class="meta">Based on <strong>{{ units_with_results }} of {{ total_units }}</strong> polling units that have results recorded.</p>
+
+  {% if multi_entry_units %}
+  <div class="notice warn">
+    Every stored result row is counted. Polling unit
+    {% for unit in multi_entry_units %}<a href="/polling-unit?pu={{ unit.id }}">#{{ unit.id }}</a> ({{ unit.entries }} entries){{ ", " if not loop.last }}{% endfor %}
+    has more than one result entry, so it adds in more than once.
+  </div>
+  {% endif %}
+
+  <div class="table-wrap">
+    <table class="results">
+      <thead><tr><th scope="col">Party</th><th scope="col" class="num">Total score</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr{% if row.leading %} class="leading"{% endif %}>
+          <td>{{ row.party }}{% if row.leading %}<span class="badge">Leading</span>{% endif %}</td>
+          <td class="num">{{ "{:,}".format(row.total) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><td>All parties</td><td class="num">{{ "{:,}".format(grand_total) }}</td></tr></tfoot>
+    </table>
+  </div>
+
+  {% if comparison %}
+  <details>
+    <summary>Compare with the announced LGA result</summary>
+    <p class="hint">
+      For comparison only. The announced figures come from a separate table and are not used in the totals above.
+      They cover the whole LGA, while the totals above only cover the polling units that have results.
+    </p>
+    <div class="table-wrap">
+      <table class="results">
+        <thead>
+          <tr>
+            <th scope="col">Party</th>
+            <th scope="col" class="num">Sum of polling units</th>
+            <th scope="col" class="num">Announced LGA result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in comparison %}
+          <tr>
+            <td>{{ row.party }}</td>
+            <td class="num">{{ "{:,}".format(row.from_units) }}</td>
+            <td class="num">{{ "{:,}".format(row.announced) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
