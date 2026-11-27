@@ -24,6 +24,9 @@ def get_connection():
         charset="utf8mb4",
         cursorclass=DictCursor,
         connect_timeout=5,
+        # Only for a database on your own machine: skips the TLS handshake setup, which is
+        # slow on Windows. Leave it unset for a remote database.
+        ssl_disabled=os.environ.get("DB_SSL_DISABLED") == "1",
         # Strict mode: a bad value is an error, never silently clipped.
         init_command="SET SESSION sql_mode='STRICT_TRANS_TABLES'",
     )
