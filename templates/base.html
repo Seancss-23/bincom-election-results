@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Delta Election Results</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="/polling-unit">Delta State Election Results</a>
+      <nav class="nav" aria-label="Main">
+        <a href="/polling-unit"{% if request.path.startswith('/polling-unit') %} aria-current="page"{% endif %}>Polling Unit Result</a>
+        <a href="/lga-total"{% if request.path.startswith('/lga-total') %} aria-current="page"{% endif %}>LGA Total</a>
+        <a href="/new-result"{% if request.path.startswith(('/new-result', '/success')) %} aria-current="page"{% endif %}>Add New Result</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>
