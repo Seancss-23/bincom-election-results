@@ -1,0 +1,23 @@
+{# Message under a form field that failed validation. #}
+{% macro error_for(errors, key) %}{% if errors.get(key) %}<p class="error-text" id="{{ key }}-error">{{ errors.get(key) }}</p>{% endif %}{% endmacro %}
+
+{# Attributes that tell screen readers which field failed. #}
+{% macro invalid(errors, key) %}{% if errors.get(key) %} aria-invalid="true" aria-describedby="{{ key }}-error"{% endif %}{% endmacro %}
+
+{# One table of party scores with the leading party highlighted and a total row. #}
+{% macro results_table(entry) %}
+<div class="table-wrap">
+  <table class="results">
+    <thead><tr><th scope="col">Party</th><th scope="col" class="num">Score</th></tr></thead>
+    <tbody>
+      {% for row in entry.rows %}
+      <tr{% if row.leading %} class="leading"{% endif %}>
+        <td>{{ row.party }}{% if row.leading %}<span class="badge">Leading</span>{% endif %}</td>
+        <td class="num">{{ "{:,}".format(row.score) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><td>Total</td><td class="num">{{ "{:,}".format(entry.total) }}</td></tr></tfoot>
+  </table>
+</div>
+{% endmacro %}

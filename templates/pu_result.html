@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import results_table %}
 {% block title %}Polling Unit Result{% endblock %}
 
 {% block content %}
@@ -83,20 +84,7 @@
 
     {% for entry in entries %}
     <h3 class="entry-heading">{% if entries|length > 1 %}Entry {{ loop.index }}: {% endif %}entered by {{ entry.entered_by }} on {{ entry.entered_at|pretty_date }}</h3>
-    <div class="table-wrap">
-      <table class="results">
-        <thead><tr><th scope="col">Party</th><th scope="col" class="num">Score</th></tr></thead>
-        <tbody>
-          {% for row in entry.rows %}
-          <tr{% if row.leading %} class="leading"{% endif %}>
-            <td>{{ row.party }}{% if row.leading %}<span class="badge">Leading</span>{% endif %}</td>
-            <td class="num">{{ "{:,}".format(row.score) }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-        <tfoot><tr><td>Total</td><td class="num">{{ "{:,}".format(entry.total) }}</td></tr></tfoot>
-      </table>
-    </div>
+    {{ results_table(entry) }}
     {% endfor %}
   {% endif %}
 </section>

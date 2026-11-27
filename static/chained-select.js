@@ -107,4 +107,21 @@
     form.addEventListener("change", function () { updateSubmit(form); });
     updateSubmit(form);
   });
+
+  // Forms marked data-single-submit lock their button once sent, so a double click saves once.
+  document.querySelectorAll("form[data-single-submit]").forEach(function (form) {
+    var button = form.querySelector("button[type=submit]");
+    var label = button.textContent;
+    form.addEventListener("submit", function () {
+      button.disabled = true;
+      button.textContent = "Saving…";
+    });
+    // Returning with the browser's back button must not leave the button stuck.
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    });
+  });
 }());

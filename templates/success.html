@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import results_table %}
+{% block title %}Result saved{% endblock %}
+
+{% block content %}
+<h1>Result saved</h1>
+<div class="notice" role="status">The polling unit and the scores for every party were saved together.</div>
+
+<h2>{{ pu.name }}</h2>
+<p class="meta">
+  <strong>Number:</strong> {{ pu.number }} &middot;
+  <strong>Ward:</strong> {{ pu.ward_name }} &middot;
+  <strong>LGA:</strong> {{ pu.lga_name }}
+</p>
+
+{% if entry %}{{ results_table(entry) }}{% endif %}
+
+<div class="actions">
+  <a class="button" href="{{ url_for('polling_unit_result', pu=pu.id) }}">View this polling unit's result</a>
+  <a class="button secondary" href="/new-result">Add another</a>
+</div>
+{% endblock %}

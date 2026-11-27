@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "macros.html" import error_for, invalid %}
+{% block title %}Add New Result{% endblock %}
+
+{% block content %}
+<h1>Add a new polling unit result</h1>
+<p class="lead">Create a polling unit, then enter the score for every party. Everything is saved together or not at all.</p>
+
+{% if errors.get("form") %}
+<div class="notice error" role="alert">{{ errors.get("form") }}</div>
+{% elif errors %}
+<div class="notice error" role="alert">Please fix the highlighted fields and try again.</div>
+{% endif %}
+
+<form class="card" method="post" action="/new-result" data-single-submit>
+  <input type="hidden" name="token" value="{{ token }}">
+
+  <fieldset>
+    <legend>Polling unit</legend>
+
+    <div class="field{% if errors.get('lga') %} has-error{% endif %}">
+      <label for="lga">Local government area (LGA)</label>
+      <select id="lga" name="lga" required data-next="ward" data-url="/api/wards" data-param="lga_id"{{ invalid(errors, 'lga') }}>
+        <option value="">Select an LGA</option>
+        {% for lga in lgas %}
+        <option value="{{ lga.id }}"{% if lga.id == selected_lga %} selected{% endif %}>{{ lga.label }}</option>
+        {% endfor %}
+      </select>
+      {{ error_for(errors, 'lga') }}
+    </div>
+
+    <div class="field{% if errors.get('ward') %} has-error{% endif %}">
+      <label for="ward">Ward</label>
+      <select id="ward" name="ward" required{% if not wards %} disabled{% endif %}
+              data-placeholder="Select a ward" data-waiting="Choose an LGA first"
+              data-empty="No wards found for this LGA"{{ invalid(errors, 'ward') }}>
+        {% if wards %}
+        <option value="">Select a ward</option>
+        {% for ward in wards %}
+        <option value="{{ ward.id }}"{% if ward.id == selected_ward %} selected{% endif %}>{{ ward.label }}</option>
+        {% endfor %}
+        {% else %}
+        <option value="">Choose an LGA first</option>
+        {% endif %}
+      </select>
+      <p class="select-status" id="ward-status" role="status" aria-live="polite"></p>
+      {{ error_for(errors, 'ward') }}
+    </div>
+
+    <div class="field{% if errors.get('name') %} has-error{% endif %}">
+      <label for="name">Polling unit name</label>
+      <input type="text" id="name" name="name" maxlength="50" required value="{{ values.get('name', '') }}"{{ invalid(errors, 'name') }}>
+      {{ error_for(errors, 'name') }}
+    </div>
+
+    <div class="field{% if errors.get('number') %} has-error{% endif %}">
+      <label for="number">Polling unit number</label>
+      <input type="text" id="number" name="number" maxlength="50" required value="{{ values.get('number', '') }}"{{ invalid(errors, 'number') }}>
+      <p class="hint">For example DT2201016. It must be new in the ward you choose.</p>
+      {{ error_for(errors, 'number') }}
+    </div>
+
+    <div class="field{% if errors.get('entered_by') %} has-error{% endif %}">
+      <label for="entered_by">Your name</label>
+      <input type="text" id="entered_by" name="entered_by" maxlength="50" required value="{{ values.get('entered_by', '') }}"{{ invalid(errors, 'entered_by') }}>
+      <p class="hint">Saved as the person who entered these results.</p>
+      {{ error_for(errors, 'entered_by') }}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Score for each party (whole numbers, 0 or more)</legend>
+    <div class="scores">
+      {% for party in parties %}
+      {% set key = 'score_' ~ party.partyid %}
+      <div class="field{% if errors.get(key) %} has-error{% endif %}">
+        <label for="{{ key }}">{{ party.partyname }}</label>
+        <input type="number" id="{{ key }}" name="{{ key }}" min="0" max="2147483647" step="1"
+               inputmode="numeric" required value="{{ values.get(key, '') }}"{{ invalid(errors, key) }}>
+        {{ error_for(errors, key) }}
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <button type="submit">Save result</button>
+  <noscript><p class="hint">Wards are loaded with JavaScript, so please turn it on to use this form.</p></noscript>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='chained-select.js') }}"></script>
+{% endblock %}

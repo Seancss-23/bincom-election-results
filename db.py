@@ -105,6 +105,80 @@ def get_polling_unit(unique_id):
     )
 
 
+class ResultError(Exception):
+    """Something wrong with the submitted data; the message is safe to show to the user."""
+
+
+def list_parties():
+    return fetch_all("SELECT partyid, partyname FROM party ORDER BY id")
+
+
+def create_polling_unit_with_results(lga_id, ward_id, number, name, entered_by, ip_address, scores):
+    """Q3: add a polling unit and one result row per party, all in ONE transaction.
+
+    scores maps partyid -> whole number. If anything fails, nothing is saved.
+    Returns the new polling unit's uniqueid.
+    """
+    conn = get_connection()  # autocommit is off, so everything below is one transaction
+    try:
+        with conn.cursor() as cur:
+            # Lock the ward row: two people adding to the same ward queue up here,
+            # so the duplicate check below can't be beaten by a double submit.
+            cur.execute(
+                "SELECT ward_id FROM ward WHERE uniqueid = %s AND lga_id = %s FOR UPDATE",
+                (ward_id, lga_id),
+            )
+            ward = cur.fetchone()
+            if ward is None:
+                raise ResultError("That ward is not in the LGA you chose.")
+
+            cur.execute(
+                "SELECT 1 AS found FROM polling_unit WHERE uniquewardid = %s AND polling_unit_number = %s",
+                (ward_id, number),
+            )
+            if cur.fetchone():
+                raise ResultError("A polling unit with that number already exists in this ward.")
+
+            # polling_unit_id is the unit's position inside its ward: next free number.
+            cur.execute(
+                "SELECT COALESCE(MAX(polling_unit_id), 0) + 1 AS next_id FROM polling_unit WHERE uniquewardid = %s",
+                (ward_id,),
+            )
+            position = cur.fetchone()["next_id"]
+
+            cur.execute(
+                """
+                INSERT INTO polling_unit
+                    (polling_unit_id, ward_id, lga_id, uniquewardid, polling_unit_number,
+                     polling_unit_name, entered_by_user, date_entered, user_ip_address)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, NOW(), %s)
+                """,
+                (position, ward["ward_id"], lga_id, ward_id, number, name, entered_by, ip_address),
+            )
+            unit_id = cur.lastrowid
+
+            # party_abbreviation is CHAR(4), so LABOUR is stored as LABO like the existing rows.
+            cur.executemany(
+                """
+                INSERT INTO announced_pu_results
+                    (polling_unit_uniqueid, party_abbreviation, party_score,
+                     entered_by_user, date_entered, user_ip_address)
+                VALUES (%s, %s, %s, %s, NOW(), %s)
+                """,
+                [
+                    (str(unit_id), party_id[:4], score, entered_by, ip_address)
+                    for party_id, score in scores.items()
+                ],
+            )
+        conn.commit()
+        return unit_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def get_lga(lga_id):
     return fetch_one(
         "SELECT lga_id AS id, lga_name AS label FROM lga WHERE lga_id = %s AND state_id = %s",

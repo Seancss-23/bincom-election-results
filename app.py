@@ -2,15 +2,19 @@
 
 import os
 import re
+import secrets
 
 import pymysql
 from dotenv import load_dotenv
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
 
 import db
 
 NO_RESULTS_SUFFIX = " (no results yet)"
+MAX_TEXT_LENGTH = 50       # the name and number columns are VARCHAR(50)
+MAX_SCORE = 2_147_483_647  # largest value the INT score column can hold
+MAX_REMEMBERED_FORMS = 10  # how many open forms / saved forms the session keeps track of
 
 
 def parse_id(value):
@@ -49,6 +53,52 @@ def compare_with_announced(totals, announced):
         {"party": row["party"], "from_units": sums.get(row["party"], 0), "announced": row["score"]}
         for row in announced
     ]
+
+
+def fits_database(text):
+    """The tables use latin1, so emoji and some accented letters can't be stored."""
+    try:
+        text.encode("latin-1")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def validate_new_result(form, parties):
+    """Check the Add New Result form. Returns (clean values, {field: message})."""
+    errors = {}
+    clean = {"lga_id": parse_id(form.get("lga")), "ward_id": parse_id(form.get("ward"))}
+    if clean["lga_id"] is None:
+        errors["lga"] = "Choose an LGA."
+    if clean["ward_id"] is None:
+        errors["ward"] = "Choose a ward."
+
+    texts = (("name", "the polling unit name"), ("number", "the polling unit number"),
+             ("entered_by", "your name"))
+    for field, description in texts:
+        text = form.get(field, "").strip()
+        clean[field] = text
+        if not text:
+            errors[field] = f"Enter {description}."
+        elif len(text) > MAX_TEXT_LENGTH:
+            errors[field] = f"Use {MAX_TEXT_LENGTH} characters or fewer."
+        elif not fits_database(text):
+            errors[field] = "Please use plain letters, numbers and punctuation (no emoji or special letters)."
+
+    clean["scores"] = {}
+    for party in parties:
+        key = "score_" + party["partyid"]
+        raw = form.get(key, "").strip()
+        if re.fullmatch(r"[0-9]{1,10}", raw) and int(raw) <= MAX_SCORE:
+            clean["scores"][party["partyid"]] = int(raw)
+        else:
+            errors[key] = f"Enter a whole number from 0 to {MAX_SCORE:,}."
+    return clean, errors
+
+
+def client_ip():
+    # Behind PythonAnywhere's load balancer the visitor's address is in X-Real-IP.
+    return request.headers.get("X-Real-IP") or request.remote_addr or "unknown"
 
 
 def pretty_date(value):
@@ -204,6 +254,73 @@ def create_app():
                 page["comparison"] = compare_with_announced(totals, db.get_announced_lga_result(lga["id"]))
 
         return render_template("lga_total.html", **page), status
+
+    # Q3: create a polling unit and store its results
+
+    def issue_form_token():
+        """A one-time token per form. It stops the same form being saved twice."""
+        token = secrets.token_hex(16)
+        session["form_tokens"] = (session.get("form_tokens", []) + [token])[-MAX_REMEMBERED_FORMS:]
+        return token
+
+    def remember_saved(token, unit_id):
+        session["form_tokens"] = [t for t in session.get("form_tokens", []) if t != token]
+        saved = {**session.get("saved", {}), token: unit_id}
+        session["saved"] = dict(list(saved.items())[-MAX_REMEMBERED_FORMS:])
+
+    def render_new_result(parties, values, errors, token, status):
+        lga_id = parse_id(values.get("lga"))
+        page = {
+            "lgas": db.list_lgas(),
+            "wards": db.list_wards(lga_id) if lga_id is not None else [],
+            "parties": parties,
+            "values": values,
+            "errors": errors,
+            "token": token,
+            "selected_lga": lga_id,
+            "selected_ward": parse_id(values.get("ward")),
+        }
+        return render_template("new_result.html", **page), status
+
+    @app.route("/new-result", methods=["GET", "POST"])
+    def new_result():
+        parties = db.list_parties()
+        if request.method == "GET":
+            return render_new_result(parties, {}, {}, issue_form_token(), 200)
+
+        token = request.form.get("token", "")
+        already_saved = session.get("saved", {}).get(token)
+        if already_saved:
+            # The same form was sent again (double click, refresh, back button).
+            return redirect(url_for("success", unit_id=already_saved))
+        if token not in session.get("form_tokens", []):
+            errors = {"form": "This form has expired. Your entries are still here: check them and save again."}
+            return render_new_result(parties, request.form, errors, issue_form_token(), 400)
+
+        clean, errors = validate_new_result(request.form, parties)
+        if errors:
+            return render_new_result(parties, request.form, errors, token, 400)
+        try:
+            unit_id = db.create_polling_unit_with_results(
+                clean["lga_id"], clean["ward_id"], clean["number"], clean["name"],
+                clean["entered_by"], client_ip(), clean["scores"],
+            )
+        except db.ResultError as err:
+            return render_new_result(parties, request.form, {"form": str(err)}, token, 409)
+
+        remember_saved(token, unit_id)
+        return redirect(url_for("success", unit_id=unit_id))
+
+    @app.route("/success/<int:unit_id>")
+    def success(unit_id):
+        if unit_id not in session.get("saved", {}).values():
+            # Not something this visitor just saved: just show the normal result page.
+            return redirect(url_for("polling_unit_result", pu=unit_id))
+        pu = db.get_polling_unit(unit_id)
+        if pu is None:
+            abort(404)
+        entries = group_entries(db.get_polling_unit_results(unit_id))
+        return render_template("success.html", pu=pu, entry=entries[0] if entries else None)
 
     return app
 
