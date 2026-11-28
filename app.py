@@ -97,8 +97,9 @@ def validate_new_result(form, parties):
 
 
 def client_ip():
-    # Behind PythonAnywhere's load balancer the visitor's address is in X-Real-IP.
-    return request.headers.get("X-Real-IP") or request.remote_addr or "unknown"
+    # Behind the host's proxy the visitor's address is the first entry of X-Forwarded-For.
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return forwarded or request.remote_addr or "unknown"
 
 
 def pretty_date(value):

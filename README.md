@@ -76,7 +76,7 @@ Set `FLASK_DEBUG=1` only on your own machine; it is off by default.
 - Every SQL statement is a constant string with `%s` parameters. No SQL is built from strings.
 - Database details and `SECRET_KEY` come from environment variables (`.env` locally, git-ignored; `.env.example` is provided).
 - No debug mode in production. Errors show friendly pages and the database being down shows a "try again" message.
-- The client IP is read from `X-Real-IP` (set by PythonAnywhere's load balancer), falling back to the socket address.
+- The client IP is read from `X-Forwarded-For` (set by the host's proxy), falling back to the socket address. It is only a log field, so I don't treat it as trusted.
 
 ## Assumptions
 
@@ -84,11 +84,11 @@ Set `FLASK_DEBUG=1` only on your own machine; it is off by default.
 - "Entered by" is typed on the form because there are no logins.
 - The leading party is the highest score; ties all show as leading, and an all-zero entry has no leader.
 
-## Deploying on PythonAnywhere (free tier)
+## Deploying (free: Render + TiDB Cloud Starter)
 
-1. **Databases** tab: set a MySQL password, create a database, and note the host name (`<username>.mysql.pythonanywhere-services.com`).
-2. **Consoles → Bash**: `git clone` this repo, then import the dump: `mysql -u <username> -h <host> '<username>$bincom_test' < bincom_test.sql` (it asks for the password).
-3. Make a virtualenv and run `pip install -r requirements.txt`.
-4. **Web** tab: add a manual-configuration web app, set the virtualenv path, and point the WSGI file at `app` (add the project folder to `sys.path`, then `from app import app as application`).
-5. Put the settings in a `.env` file in the project folder on the server (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `SECRET_KEY`). Do not set `DB_SSL_DISABLED`.
-6. Click **Reload**.
+PythonAnywhere's free plan has no MySQL, so the database is a free TiDB Cloud Starter cluster (MySQL-compatible) and the app runs on Render.
+
+1. **Database:** create a TiDB Cloud Starter cluster, open *Connect*, and load `bincom_test.sql` into a database called `bincom_test`.
+2. **Render:** New → Web Service → connect this GitHub repo. Build command `pip install -r requirements.txt`, start command `gunicorn app:app`.
+3. **Environment variables** (Render dashboard): `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `SECRET_KEY`. Do not set `DB_SSL_DISABLED`; the connection uses TLS.
+4. Deploy. Render's free service sleeps when idle, so the first visit after a quiet spell can take about a minute.
