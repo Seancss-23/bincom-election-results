@@ -127,6 +127,11 @@ def create_polling_unit_with_results(lga_id, ward_id, number, name, entered_by, 
         with conn.cursor() as cur:
             # Lock the ward row: two people adding to the same ward queue up here,
             # so the duplicate check below can't be beaten by a double submit.
+            # Read the clock once (it is the database's NOW()) so every row of this
+            # submission carries the identical timestamp.
+            cur.execute("SELECT NOW() AS now")
+            entered_at = cur.fetchone()["now"]
+
             cur.execute(
                 "SELECT ward_id FROM ward WHERE uniqueid = %s AND lga_id = %s FOR UPDATE",
                 (ward_id, lga_id),
@@ -154,9 +159,9 @@ def create_polling_unit_with_results(lga_id, ward_id, number, name, entered_by, 
                 INSERT INTO polling_unit
                     (polling_unit_id, ward_id, lga_id, uniquewardid, polling_unit_number,
                      polling_unit_name, entered_by_user, date_entered, user_ip_address)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, NOW(), %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (position, ward["ward_id"], lga_id, ward_id, number, name, entered_by, ip_address),
+                (position, ward["ward_id"], lga_id, ward_id, number, name, entered_by, entered_at, ip_address),
             )
             unit_id = cur.lastrowid
 
@@ -166,10 +171,10 @@ def create_polling_unit_with_results(lga_id, ward_id, number, name, entered_by, 
                 INSERT INTO announced_pu_results
                     (polling_unit_uniqueid, party_abbreviation, party_score,
                      entered_by_user, date_entered, user_ip_address)
-                VALUES (%s, %s, %s, %s, NOW(), %s)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 """,
                 [
-                    (str(unit_id), party_id[:4], score, entered_by, ip_address)
+                    (str(unit_id), party_id[:4], score, entered_by, entered_at, ip_address)
                     for party_id, score in scores.items()
                 ],
             )

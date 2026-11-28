@@ -201,6 +201,7 @@ def test_new_result_is_saved_and_appears_in_q1(client, clean_db):
         (new_id,),
     )
     assert len(saved) == len(parties)
+    assert len({row["date_entered"] for row in saved}) == 1  # one submission, one timestamp
     assert all(row["entered_by_user"] == "Test User" and row["user_ip_address"] and row["date_entered"] for row in saved)
 
 
