@@ -8,6 +8,7 @@ pasted into SQL.
 import os
 
 import pymysql
+from flask import g, has_app_context
 from pymysql.cursors import DictCursor
 
 DELTA_STATE_ID = 25
@@ -32,15 +33,33 @@ def get_connection():
     )
 
 
+def request_connection():
+    """One connection shared by every query in a web request (None outside a request)."""
+    if not has_app_context():
+        return None
+    if "db" not in g:
+        g.db = get_connection()
+    return g.db
+
+
+def close_request_connection(error=None):
+    """Called by Flask when the request ends."""
+    conn = g.pop("db", None)
+    if conn is not None:
+        conn.close()
+
+
 def fetch_all(sql, params=()):
     """Run a read-only query and return every row as a dict."""
-    conn = get_connection()
+    shared = request_connection()
+    conn = shared or get_connection()
     try:
         with conn.cursor() as cur:
             cur.execute(sql, params)
             return cur.fetchall()
     finally:
-        conn.close()
+        if shared is None:
+            conn.close()
 
 
 def fetch_one(sql, params=()):

@@ -123,6 +123,7 @@ def create_app():
     app = Flask(__name__)
     app.config["SECRET_KEY"] = os.environ["SECRET_KEY"]
     app.jinja_env.filters["pretty_date"] = pretty_date
+    app.teardown_appcontext(db.close_request_connection)
 
     def error_response(status, title, message):
         """JSON for /api/ calls, a normal page for everything else."""
