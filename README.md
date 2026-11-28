@@ -9,7 +9,7 @@ It reads the `bincom_test` MySQL database and has three pages:
 | **LGA Total** (Q2) | Pick an LGA and see each party's score summed over all its polling units, using `SUM ... GROUP BY` on `announced_pu_results`. It does **not** use `announced_lga_results` for the totals. |
 | **Add New Result** (Q3) | Create a polling unit (LGA → ward, name, number) and enter a score for every party. Saved in one transaction. |
 
-- Live app: _add link after deploying_
+- Live app: https://bincom-election-results-ztjq.onrender.com (free hosting: after a quiet spell the first visit can take about a minute to wake up)
 - Code: https://github.com/Seancss-23/bincom-election-results
 
 **Why Flask and not Django:** the app is three pages and a few queries, so Flask is small, readable and the right fit.
